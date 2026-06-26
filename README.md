@@ -1,2 +1,2 @@
 # kelly-calculator-
-凯利公司计算器
+凯利公式计算器
