@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>凯利公式仓位计算器</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+  }
+  .container {
+    background: rgba(255,255,255,0.95);
+    max-width: 860px;
+    width: 100%;
+    border-radius: 16px;
+    padding: 30px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+  }
+  h1 {
+    font-size: 24px;
+    color: #1a1a2e;
+    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  h1 small {
+    font-size: 14px;
+    font-weight: normal;
+    color: #888;
+  }
+  .subtitle {
+    color: #666;
+    font-size: 13px;
+    margin-bottom: 24px;
+    border-bottom: 1px solid #eee;
+    padding-bottom: 16px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 20px;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+  }
+  .field label {
+    font-size: 13px;
+    font-weight: 600;
+    color: #333;
+    margin-bottom: 4px;
+  }
+  .field label .hint {
+    font-weight: normal;
+    color: #999;
+    font-size: 12px;
+  }
+  .field input {
+    padding: 10px 12px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    font-size: 15px;
+    transition: border 0.2s;
+    font-family: inherit;
+  }
+  .field input:focus {
+    outline: none;
+    border-color: #4a6cf7;
+    box-shadow: 0 0 0 3px rgba(74,108,247,0.12);
+  }
+  .field-full { grid-column: 1 / -1; }
+  .actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 16px;
+  }
+  .btn {
+    flex: 1;
+    padding: 12px;
+    border: none;
+    border-radius: 8px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-family: inherit;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, #4a6cf7, #6c63ff);
+    color: #fff;
+  }
+  .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 15px rgba(74,108,247,0.3); }
+  .btn-reset {
+    background: #f0f0f0;
+    color: #555;
+  }
+  .btn-reset:hover { background: #e0e0e0; }
+  .btn-sim {
+    background: linear-gradient(135deg, #f093fb, #f5576c);
+    color: #fff;
+  }
+  .btn-sim:hover { transform: translateY(-1px); box-shadow: 0 4px 15px rgba(245,87,108,0.3); }
+  .result-box {
+    display: none;
+    margin-top: 20px;
+    background: #f8faff;
+    border: 1px solid #e8edff;
+    border-radius: 12px;
+    padding: 20px;
+  }
+  .result-box.show { display: block; }
+  .result-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .stat {
+    background: #fff;
+    border-radius: 10px;
+    padding: 14px;
+    text-align: center;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+  }
+  .stat .value {
+    font-size: 22px;
+    font-weight: 700;
+    color: #4a6cf7;
+  }
+  .stat .value.green { color: #10b981; }
+  .stat .value.orange { color: #f59e0b; }
+  .stat .value.red { color: #ef4444; }
+  .stat .label {
+    font-size: 12px;
+    color: #888;
+    margin-top: 4px;
+  }
+  .chart-wrap {
+    position: relative;
+    height: 300px;
+    margin-top: 8px;
+  }
+  .stats-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    color: #666;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid #eee;
+  }
+  .presets {
+    margin-top: 14px;
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .preset-btn {
+    padding: 6px 14px;
+    border: 1px solid #ddd;
+    border-radius: 20px;
+    background: #fff;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-family: inherit;
+  }
+  .preset-btn:hover {
+    border-color: #4a6cf7;
+    color: #4a6cf7;
+    background: #f0f4ff;
+  }
+  @media (max-width: 600px) {
+    .grid { grid-template-columns: 1fr; }
+    .result-grid { grid-template-columns: 1fr; }
+    .container { padding: 20px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>📊 凯利公式仓位计算器 <small>Kelly Criterion</small></h1>
+  <div class="subtitle">基于凯利公式的最优仓位及蒙特卡洛资金曲线模拟</div>
+
+  <div class="grid">
+    <div class="field">
+      <label>胜率 <span class="hint">(0~1)</span></label>
+      <input id="winRate" type="number" step="0.01" value="0.55">
+    </div>
+    <div class="field">
+      <label>盈亏比 <span class="hint">(平均盈利/平均亏损)</span></label>
+      <input id="profitLossRatio" type="number" step="0.1" value="2.0">
+    </div>
+    <div class="field">
+      <label>预期收益率 <span class="hint">(每次盈利比例)</span></label>
+      <input id="profitPct" type="number" step="0.01" value="0.10">
+    </div>
+    <div class="field">
+      <label>止损比例 <span class="hint">(每次亏损比例)</span></label>
+      <input id="lossPct" type="number" step="0.01" value="0.05">
+    </div>
+    <div class="field">
+      <label>初始本金 <span class="hint">(元)</span></label>
+      <input id="capital" type="number" step="1000" value="100000">
+    </div>
+    <div class="field">
+      <label>交易次数</label>
+      <input id="trades" type="number" value="200">
+    </div>
+    <div class="field">
+      <label>半凯利系数 <span class="hint">(0.1~1.0，推荐0.25~0.5)</span></label>
+      <input id="kellyRatio" type="number" step="0.05" value="0.5">
+    </div>
+    <div class="field">
+      <label>最大仓位限制 <span class="hint">(如 0.3 = 30%)</span></label>
+      <input id="maxPos" type="number" step="0.05" value="0.3">
+    </div>
+  </div>
+
+  <div class="presets">
+    <span style="font-size:12px;color:#999;line-height:28px;">预设方案：</span>
+    <button class="preset-btn" onclick="loadPreset(0.55,2.0,0.10,0.05,0.5,0.3)">📘 稳健</button>
+    <button class="preset-btn" onclick="loadPreset(0.50,2.0,0.10,0.05,0.25,0.25)">📗 保守</button>
+    <button class="preset-btn" onclick="loadPreset(0.45,3.0,0.15,0.05,0.5,0.3)">📕 积极</button>
+    <button class="preset-btn" onclick="loadPreset(0.40,4.0,0.20,0.05,0.3,0.25)">🔥 趋势跟踪</button>
+  </div>
+
+  <div class="actions">
+    <button class="btn btn-primary" onclick="calculate()">🧮 计算 & 模拟</button>
+    <button class="btn btn-sim" onclick="calculate(true)">🎲 重新模拟</button>
+    <button class="btn btn-reset" onclick="resetAll()">↺ 重置</button>
+  </div>
+
+  <div id="resultBox" class="result-box">
+    <div class="result-grid">
+      <div class="stat">
+        <div class="value" id="kellyDisplay">0%</div>
+        <div class="label">原始凯利仓位</div>
+      </div>
+      <div class="stat">
+        <div class="value orange" id="finalFDisplay">0%</div>
+        <div class="label">最终建议仓位</div>
+      </div>
+      <div class="stat">
+        <div class="value green" id="finalCapitalDisplay">¥0</div>
+        <div class="label">最终资金</div>
+      </div>
+    </div>
+
+    <div class="chart-wrap">
+      <canvas id="chart"></canvas>
+    </div>
+
+    <div class="stats-row">
+      <span id="statStart">起始：¥100,000</span>
+      <span id="statReturn">总收益率：—</span>
+      <span id="statMaxDrawdown">最大回撤：—</span>
+      <span id="statWinCount">胜次数：—</span>
+    </div>
+  </div>
+</div>
+
+<script>
+let chartInstance = null;
+let simulationHistory = [];
+
+function loadPreset(w, ratio, profit, loss, kelly, maxp) {
+  document.getElementById('winRate').value = w;
+  document.getElementById('profitLossRatio').value = ratio;
+  document.getElementById('profitPct').value = profit;
+  document.getElementById('lossPct').value = loss;
+  document.getElementById('kellyRatio').value = kelly;
+  document.getElementById('maxPos').value = maxp;
+}
+
+function calculate(reSimulateOnly) {
+  const winRate = parseFloat(document.getElementById('winRate').value);
+  const profitPct = parseFloat(document.getElementById('profitPct').value);
+  const lossPct = parseFloat(document.getElementById('lossPct').value);
+  const plRatio = parseFloat(document.getElementById('profitLossRatio').value);
+  let capital = parseFloat(document.getElementById('capital').value);
+  const trades = parseInt(document.getElementById('trades').value);
+  const kellyRatio = parseFloat(document.getElementById('kellyRatio').value);
+  const maxPos = parseFloat(document.getElementById('maxPos').value);
+
+  // Validate
+  if ([winRate, profitPct, lossPct, plRatio, capital, trades, kellyRatio, maxPos].some(isNaN)) {
+    alert('请填写所有参数');
+    return;
+  }
+
+  // Kelly formula: f* = (p * b - q) / b
+  // where p = win rate, q = 1-p, b = profit/loss ratio
+  const q = 1 - winRate;
+  let rawKelly = (winRate * plRatio - q) / plRatio;
+  if (rawKelly < 0) rawKelly = 0;
+
+  const finalF = Math.min(rawKelly * kellyRatio, maxPos);
+
+  // Run simulation
+  const data = [capital];
+  const peak = [capital];
+  let maxDrawdown = 0;
+  let winCount = 0;
+  let balance = capital;
+
+  for (let i = 1; i <= trades; i++) {
+    const bet = balance * finalF;
+    const isWin = Math.random() < winRate;
+    if (isWin) {
+      balance += bet * profitPct;
+      winCount++;
+    } else {
+      balance -= bet * lossPct;
+    }
+    data.push(balance);
+    peak[i] = Math.max(peak[i-1], balance);
+    const dd = (peak[i] - balance) / peak[i];
+    if (dd > maxDrawdown) maxDrawdown = dd;
+  }
+
+  simulationHistory = data;
+  const totalReturn = (balance - capital) / capital;
+  const finalCapital = balance;
+
+  // Display results
+  document.getElementById('kellyDisplay').textContent = (rawKelly * 100).toFixed(2) + '%';
+  document.getElementById('kellyDisplay').className = 'value' + (rawKelly > 0.5 ? ' orange' : '');
+  document.getElementById('finalFDisplay').textContent = (finalF * 100).toFixed(2) + '%';
+  document.getElementById('finalCapitalDisplay').textContent = '¥' + finalCapital.toLocaleString('zh-CN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  document.getElementById('finalCapitalDisplay').className = 'value green' + (finalCapital < capital ? ' red' : '');
+
+  document.getElementById('statStart').textContent = '起始：¥' + capital.toLocaleString();
+  document.getElementById('statReturn').textContent = '总收益率：' + (totalReturn * 100).toFixed(2) + '%';
+  document.getElementById('statReturn').style.color = totalReturn >= 0 ? '#10b981' : '#ef4444';
+  document.getElementById('statMaxDrawdown').textContent = '最大回撤：' + (maxDrawdown * 100).toFixed(2) + '%';
+  document.getElementById('statMaxDrawdown').style.color = maxDrawdown > 0.2 ? '#ef4444' : '#888';
+  document.getElementById('statWinCount').textContent = '胜次数：' + winCount + '/' + trades + ' (' + (winCount/trades*100).toFixed(1) + '%)';
+
+  drawChart(data);
+  document.getElementById('resultBox').classList.add('show');
+}
+
+function drawChart(data) {
+  const ctx = document.getElementById('chart').getContext('2d');
+  if (chartInstance) chartInstance.destroy();
+
+  const labels = data.map((_, i) => i);
+  const startVal = data[0];
+
+  chartInstance = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: labels,
+      datasets: [{
+        label: '账户资金',
+        data: data,
+        borderColor: '#4a6cf7',
+        backgroundColor: (ctx) => {
+          const grad = ctx.chart.ctx.createLinearGradient(0, 0, 0, 300);
+          grad.addColorStop(0, 'rgba(74,108,247,0.12)');
+          grad.addColorStop(1, 'rgba(74,108,247,0)');
+          return grad;
+        },
+        fill: true,
+        tension: 0.3,
+        pointRadius: 0,
+        borderWidth: 2,
+      }, {
+        label: '初始本金',
+        data: labels.map(() => startVal),
+        borderColor: '#ef4444',
+        borderDash: [6, 4],
+        borderWidth: 1.5,
+        pointRadius: 0,
+        fill: false,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: {
+          position: 'top',
+          labels: { usePointStyle: true, padding: 16, font: { size: 12 } }
+        },
+        tooltip: {
+          callbacks: {
+            label: (ctx) => {
+              return ctx.dataset.label + ': ¥' + Number(ctx.raw).toLocaleString('zh-CN', {minimumFractionDigits: 2});
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          title: { display: true, text: '交易次数', font: { size: 12 } },
+          grid: { color: 'rgba(0,0,0,0.04)' }
+        },
+        y: {
+          title: { display: true, text: '资金 (元)', font: { size: 12 } },
+          grid: { color: 'rgba(0,0,0,0.06)' },
+          ticks: {
+            callback: (v) => '¥' + (v/10000).toFixed(1) + '万'
+          }
+        }
+      }
+    }
+  });
+}
+
+function resetAll() {
+  document.getElementById('winRate').value = 0.55;
+  document.getElementById('profitLossRatio').value = 2.0;
+  document.getElementById('profitPct').value = 0.10;
+  document.getElementById('lossPct').value = 0.05;
+  document.getElementById('capital').value = 100000;
+  document.getElementById('trades').value = 200;
+  document.getElementById('kellyRatio').value = 0.5;
+  document.getElementById('maxPos').value = 0.3;
+  document.getElementById('resultBox').classList.remove('show');
+  if (chartInstance) chartInstance.destroy();
+}
+
+// Auto-run on load
+window.onload = function() {
+  calculate();
+};
+</script>
+</body>
+</html>
